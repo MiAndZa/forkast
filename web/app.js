@@ -581,6 +581,7 @@ function renderPlan(items) {
 }
 
 function renderShop(items) {
+  if (IS_IOS && currentView() === "shopping") shopPdfPrep(); // so Print can open the share sheet straight from the tap
   const start = parseIso(state.weekOf);
   const counts = { need: 0, have: 0, got: 0 };
   items.forEach(i => counts[i.status]++);
@@ -726,7 +727,12 @@ function openDetail(id) {
       <button class="btn" type="button" id="editBtn">Edit</button>
       <button class="btn primary" type="button" data-planpick="${esc(r.id)}">Add to week</button></div>`);
   preparePrint(recipePrintHtml(r));
-  $("#printBtn", m).onclick = () => printNow(r.title);
+  // iPhone and iPad print through a PDF; get it ready now so the share sheet can open straight from the tap.
+  const pdfPrep = IS_IOS ? pdfJob(Promise.all([loadJsPdf(), photoForPdf(imgs[0])])) : null;
+  $("#printBtn", m).onclick = e => {
+    if (!IS_IOS) return printNow(r.title);
+    whenPdfReady(e.currentTarget, pdfPrep, ([J, photo]) => sharePdf(recipePdf(J, state.recipes.get(id) || r, photo), r.title));
+  };
   $("#editBtn", m).onclick = () => openEditor(r);
   $("#cookedBtn", m).onclick = () => { r.timesCooked = (r.timesCooked || 0) + 1; r.lastCooked = Date.now(); saveRecipe(r); toast(`Logged: cooked ${r.timesCooked}×`); openDetail(id); };
   $("#delBtn", m).onclick = () => {
@@ -769,6 +775,110 @@ function shopPrintHtml(items) {
   const groups = {}; items.forEach(i => (groups[i.aisle] ||= []).push(i));
   return `<article class="p-shop"><h1>Shopping list</h1><p class="p-meta">Week of ${esc(fmtShort(parseIso(state.weekOf)))} · ${items.length} item${items.length === 1 ? "" : "s"}</p>
     <div class="p-cols">${AISLE_ORDER.filter(a => groups[a]).map(a => `<section><h2>${esc(a)}</h2><ul class="p-check">${groups[a].map(i => `<li>${i.qty ? `<b>${esc(i.qty)}</b> ` : ""}${esc(i.name)}</li>`).join("")}</ul></section>`).join("")}</div></article>`;
+}
+
+/* On iPhone and iPad, window.print() does nothing in a home-screen app, which has no Share button to fall back on either.
+   There Print makes a PDF with jsPDF (loaded from jsDelivr ahead of time) and opens the share sheet, which has Print,
+   Save to Files and so on. The share sheet only opens from a tap, so the PDF is built synchronously inside it. */
+let pdfLoading = null;
+function loadJsPdf() {
+  return pdfLoading ||= new Promise((res, rej) => {
+    const s = document.createElement("script");
+    s.src = "https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js";
+    s.onload = () => res(window.jspdf.jsPDF); s.onerror = () => { pdfLoading = null; rej(new Error("Couldn't load the printout maker. Check your internet connection.")); };
+    document.head.appendChild(s);
+  });
+}
+// A recipe photo as a JPEG data URL for the PDF, or null (a photo from another site can't be read, so it's left out).
+async function photoForPdf(src) {
+  if (!src) return null;
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+    const k = Math.min(1, 900 / Math.max(img.naturalWidth, img.naturalHeight)), c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k); c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    return { data: c.toDataURL("image/jpeg", 0.85), w: c.width, h: c.height };
+  } catch { return null; }
+}
+// Getting a PDF ready (loading jsPDF, reading the photo), with its result kept so a later tap can use it at once.
+function pdfJob(promise) {
+  const job = { done: false, value: null, error: null };
+  job.promise = promise.then(v => { job.done = true; job.value = v; return v; }, e => { job.error = e; throw e; });
+  job.promise.catch(() => {});
+  return job;
+}
+// Runs make(value) straight from the tap when the job is done; otherwise waits, then asks for another tap.
+function whenPdfReady(btn, job, make) {
+  if (job.done) { try { make(job.value); } catch (e) { toast("Couldn't make the printout: " + (e.message || e)); } return; }
+  const label = btn.textContent;
+  btn.disabled = true; btn.textContent = "Preparing…";
+  job.promise.then(() => toast("Printout ready. Tap Print again."), e => toast(e.message || "Couldn't make the printout"))
+    .finally(() => { btn.disabled = false; btn.textContent = label; });
+}
+let shopPdfJob = null;
+const shopPdfPrep = () => (!shopPdfJob || shopPdfJob.error ? (shopPdfJob = pdfJob(loadJsPdf())) : shopPdfJob);
+function sharePdf(blob, name) {
+  const file = new File([blob], name.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80) + ".pdf", { type: "application/pdf" });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file] }).catch(e => { if (e.name !== "AbortError") window.open(URL.createObjectURL(blob), "_blank"); });
+  } else window.open(URL.createObjectURL(blob), "_blank");
+}
+// The PDF's standard font only has Western European characters, so swap or drop the rest.
+const PDF_FRAC = { "⅓": "1/3", "⅔": "2/3", "⅛": "1/8", "⅜": "3/8", "⅝": "5/8", "⅞": "7/8", "⅕": "1/5", "⅙": "1/6" };
+const PDF_EXTRA = "€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ";
+const pdfSafe = s => String(s ?? "").replace(/[⅓⅔⅛⅜⅝⅞⅕⅙]/g, c => PDF_FRAC[c]).replace(/[⁄∕]/g, "/").replace(/[‐-‒]/g, "-")
+  .replace(/[^\t\n\x20-\x7E\xA0-\xFF]/g, c => PDF_EXTRA.includes(c) ? c : "");
+// A Letter-size page writer: text that wraps and flows onto new pages.
+function pdfWriter(J) {
+  const doc = new J({ unit: "pt", format: "letter" }), W = doc.internal.pageSize.getWidth(), H = doc.internal.pageSize.getHeight(), M = 50;
+  const p = { doc, W, M, y: M };
+  p.font = (size, bold, gray = 0) => { doc.setFont("helvetica", bold ? "bold" : "normal"); doc.setFontSize(size); doc.setTextColor(gray); return size * 1.32; };
+  p.room = h => { if (p.y + h > H - M) { doc.addPage(); p.y = M; } };
+  // Wrapped text at x; `lead` (a bullet, number or checkbox) is drawn beside the first line.
+  p.text = (s, { size = 11, bold = false, gray = 0, x = M, w = W - M - x, gap = 4, lead = null } = {}) => {
+    const lh = p.font(size, bold, gray);
+    doc.splitTextToSize(pdfSafe(s), w).forEach((line, i) => {
+      p.room(lh);
+      if (i === 0 && lead) lead(p.y + size * 0.85);
+      doc.text(line, x, p.y + size * 0.85); p.y += lh;
+    });
+    p.y += gap;
+  };
+  p.heading = s => { p.y += 8; p.room(40); p.text(s, { size: 13, bold: true, gap: 2 }); doc.setDrawColor(150); doc.line(M, p.y, W - M, p.y); p.y += 8; };
+  return p;
+}
+function recipePdf(J, r, photo) {
+  const p = pdfWriter(J), { doc, W, M } = p;
+  let textW = W - 2 * M, photoBottom = 0;
+  if (photo) {
+    const pw = 180, ph = Math.min(pw * photo.h / photo.w, 220);
+    doc.addImage(photo.data, "JPEG", W - M - pw, M, pw, ph);
+    photoBottom = M + ph; textW -= pw + 18;
+  }
+  p.text(r.title, { size: 22, bold: true, w: textW });
+  const meta = [r.servings && `Serves ${r.servings}`, r.totalTime, r.sourceUrl && domainOf(r.sourceUrl)].filter(Boolean).join(" · ");
+  if (meta) p.text(meta, { size: 10, gray: 90, w: textW });
+  p.y = Math.max(p.y, photoBottom + 6);
+  p.heading("Ingredients");
+  for (const x of r.ingredients || []) p.text(typeof x === "string" ? x : x.raw, { x: M + 14, lead: y => doc.text("•", M + 2, y) });
+  if ((r.steps || []).length) {
+    p.heading("Method");
+    r.steps.forEach((s, i) => p.text(s, { x: M + 20, gap: 7, lead: y => doc.text(i + 1 + ".", M, y) }));
+  }
+  if (r.notes) { p.heading("Notes"); p.text(r.notes); }
+  if (r.sourceUrl) { p.y += 10; p.text(r.sourceUrl, { size: 8, gray: 110 }); }
+  return doc.output("blob");
+}
+function shopPdf(J, items) {
+  const p = pdfWriter(J), { doc, M } = p, groups = {};
+  items.forEach(i => (groups[i.aisle] ||= []).push(i));
+  p.text("Shopping list", { size: 22, bold: true });
+  p.text(`Week of ${fmtShort(parseIso(state.weekOf))} · ${items.length} item${items.length === 1 ? "" : "s"}`, { size: 10, gray: 90 });
+  for (const a of AISLE_ORDER.filter(a => groups[a])) {
+    p.heading(a);
+    for (const i of groups[a]) p.text((i.qty ? i.qty + "  " : "") + i.name, { x: M + 18, gap: 5, lead: y => { doc.setDrawColor(0); doc.rect(M + 1, y - 9, 10, 10); } });
+  }
+  return doc.output("blob");
 }
 
 /* ---------- Add recipe flow ---------- */
@@ -925,7 +1035,7 @@ function parseRecipeText(text) {
    so the server never sees it; GitHub Pages refuses long addresses): base64url of
    {u: page URL, r: the Recipe's fields that ldToRecipe reads, photo?: a JPEG data URL}. The photo is copied there because
    sites behind bot protection (the Allrecipes family) refuse their images to devices that haven't visited them. */
-const APP_VERSION = "2026-11-04d"; // shown in Your data, so it's clear which version a device is running
+const APP_VERSION = "2026-11-26"; // shown in Your data, so it's clear which version a device is running
 const READER_URL ="https://script.google.com/macros/s/AKfycbyEtetYVZt1pvPZHAuPhFbTM0xK7G4DYrYEVoHMXnVkk_mL31vyaE0zM6y8FFOU9o7LvA/exec";
 const JINA = "https://r.jina.ai/";
 const SHARE_BASE = new URL("./", location.href).href;
@@ -1494,9 +1604,10 @@ $("#copyList").onclick = async () => {
   try { await navigator.clipboard.writeText(txt); toast("Shopping list copied"); }
   catch { openModal(`<div class="m-head"><h2>Copy your list</h2>${closeBtn}</div><div class="m-body"><textarea rows="14" id="copyTxt">${esc(txt)}</textarea></div>`, { narrow: true }); setTimeout(() => $("#copyTxt")?.select(), 50); }
 };
-$("#printList").onclick = () => {
+$("#printList").onclick = e => {
   const items = buildShopping().filter(i => i.status === "need");
   if (!items.length) { toast("Nothing left to buy"); return; }
+  if (IS_IOS) { whenPdfReady(e.currentTarget, shopPdfPrep(), J => sharePdf(shopPdf(J, items), "Shopping list")); return; }
   preparePrint(shopPrintHtml(items));
   printNow("Shopping list");
 };
