@@ -1346,6 +1346,7 @@ function openData() {
       <div class="field"><span class="lbl-s">Google Drive sync</span><div class="field" id="driveBox"></div></div>
       <div class="field"><span class="lbl-s">Back up</span><div><button class="btn" type="button" id="expAll">Download backup</button></div><span class="hint">${n} recipe${n === 1 ? "" : "s"} with photos, plus every week's plan and shopping list, in one .json file you can import on another device.</span></div>
       <div class="field"><span class="lbl-s">Import</span><div><button class="btn" type="button" data-addmode="import">Import recipes…</button></div><span class="hint">From a backup, or recipes exported from <a href="${ARTIFACT_URL}" target="_blank" rel="noopener">Forkast on claude.ai</a>.</span></div>
+      <div class="field"><span class="lbl-s">Another device</span><span class="hint" style="margin:0">Step-by-step, printable: <a href="ios-setup.html" target="_blank" rel="noopener">set up Forkast on an iPhone or iPad</a>.</span></div>
       <div class="status" id="dataStatus"></div>
       <p class="muted" style="font-size:12px;margin:0"><span id="photoStat"></span><br>Forkast version ${APP_VERSION}${lastLinkNote()}</p>
     </div>`, { narrow: true });

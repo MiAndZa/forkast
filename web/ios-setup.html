@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forkast iPhone Setup</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root { --bg: #F4F6F1; --surface: #fff; --ink: #17241D; --muted: #5C6A62; --line: #DCE3DA; --accent: #2E6A4E; --tint: #E5EEE7; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0F1512; --surface: #18201B; --ink: #E6ECE7; --muted: #98A69D; --line: #2A352E; --accent: #74C29A; --tint: #1D2A22; } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+h2 .n { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--surface); font-size: 15px; }
+.lead { color: var(--muted); margin: 0 0 18px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 0 0 14px; break-inside: avoid; }
+section > p.why { color: var(--muted); margin: 0 0 8px; font-size: 15px; }
+ol, ul { margin: 6px 0 0; padding-left: 22px; }
+li { margin: 0 0 6px; }
+li::marker { font-weight: 700; color: var(--accent); }
+b { font-weight: 650; }
+code, .url { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; background: var(--tint); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+.note { background: var(--tint); border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; font-size: 15px; }
+.bar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 20px; }
+.btn { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 9px 18px; background: var(--accent); color: var(--surface); cursor: pointer; text-decoration: none; }
+.btn.ghost { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--line); }
+.tick { display: inline-block; width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+a { color: var(--accent); }
+footer { color: var(--muted); font-size: 14px; margin-top: 18px; }
+@media print {
+  @page { margin: 14mm; }
+  :root { --bg: #fff; --surface: #fff; --ink: #000; --muted: #444; --line: #bbb; --accent: #2E6A4E; --tint: #eef2ee; }
+  body { font-size: 11pt; line-height: 1.42; }
+  main { max-width: none; padding: 0; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 13.5pt; }
+  h2 .n { width: 20px; height: 20px; font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  section { padding: 10px 14px; margin-bottom: 9px; border-radius: 8px; break-inside: auto; }
+  h2, section > p.why { break-after: avoid; }
+  li { break-inside: avoid; }
+  .checklist { break-inside: avoid; }
+  .note, code, .url { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bar { display: none; }
+  li { margin-bottom: 3px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Setting up Forkast on an iPhone or iPad</h1>
+  <p class="lead">About 10 minutes. You need the iPhone, Safari, and the Google account that holds your Forkast recipes. Menu names can be worded a little differently between iOS versions.</p>
+  <div class="bar"><button class="btn" type="button" onclick="print()">Print these steps</button><a class="btn ghost" href="./">Open Forkast</a></div>
+
+  <section>
+    <h2><span class="n">1</span>Install the app</h2>
+    <ol>
+      <li>Open <b>Safari</b>. Use Safari, not Chrome or another browser.</li>
+      <li>Go to <span class="url">miandza.github.io/forkast</span></li>
+      <li>Tap the <b>Share</b> button (the square with an arrow pointing up).</li>
+      <li>Scroll down and tap <b>Add to Home Screen</b>. If there's an <b>Open as Web App</b> switch, leave it on.</li>
+      <li>Tap <b>Add</b>. A green Forkast icon appears on the Home Screen.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Connect your recipes with Google Drive</h2>
+    <p class="why">Google Drive keeps recipes, photos, plans and shopping lists the same on every device.</p>
+    <ol>
+      <li>Open <b>Forkast</b> from the Home Screen icon.</li>
+      <li>Tap <b>⋮</b> (top right), then <b>Connect Google Drive</b>.</li>
+      <li>Sign in with the Forkast Google account and tap <b>Allow</b>.</li>
+      <li>A green <b>Synced</b> dot appears at the top, and your recipes arrive within a few seconds.</li>
+    </ol>
+    <p class="note">Google sign-in lasts about an hour. When the top shows <b>Reconnect Drive</b>, tap it. Nothing is lost in the meantime: changes are saved on the phone and upload when you reconnect.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Set up the “Add to Forkast” shortcut</h2>
+    <p class="why">Some recipe sites (Serious Eats, Allrecipes, Simply Recipes, EatingWell…) block Forkast from reading a pasted link. This shortcut sends the recipe and its photo straight from the page you're looking at in Safari. You only set it up once.</p>
+    <ol>
+      <li>In Forkast, tap <b>+ Add recipe</b>, then open <b>Add straight from a recipe page</b> and tap <b>Copy script</b>.</li>
+      <li>Open the <b>Shortcuts</b> app (it comes with the iPhone; reinstall it from the App Store if it's missing) and tap <b>+</b> to start a new shortcut.</li>
+      <li>Name the shortcut <b>Add to Forkast</b>.</li>
+      <li>Tap <b>Add Action</b>, search for <b>JavaScript</b>, and choose <b>Run JavaScript on Web Page</b>.</li>
+      <li>Make sure the action runs on <b>Shortcut Input</b>. If it shows something else, tap that word and choose Shortcut Input.</li>
+      <li>Tap the sample code inside the action, select all of it, delete it, and paste the script you copied.</li>
+      <li>Open the shortcut's settings (the <b>ⓘ</b> or details button) and turn on <b>Show in Share Sheet</b>. If you're asked what it receives, choose <b>Safari web pages</b>.</li>
+      <li>Tap <b>Done</b>. Don't add any other actions; in particular, no “Open URLs”.</li>
+    </ol>
+    <p class="note">The shortcut opens Forkast in <b>Safari</b>, which keeps its own copy separate from the Home Screen app. Once, in that Safari tab, tap <b>⋮ → Connect Google Drive</b> too. After that, recipes you save there sync to the Home Screen app.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Everyday use</h2>
+    <ul>
+      <li><b>Add from a link:</b> <b>+ Add recipe → Link</b>, tap <b>Paste</b>, check the recipe, then <b>Save recipe</b>.</li>
+      <li><b>Add from Serious Eats, Allrecipes and similar sites:</b> open the recipe in Safari, tap <b>Share → Add to Forkast</b>, check it, then <b>Save recipe</b>.</li>
+      <li><b>Add from a cookbook or recipe card:</b> <b>+ Add recipe → Photo</b>, take the picture, then <b>Read recipe from photos</b>.</li>
+      <li><b>Plan the week:</b> open a recipe and tap <b>Add to week</b>. The <b>Shopping</b> tab builds the list from the week's meals.</li>
+      <li><b>Print a recipe or the shopping list:</b> tap <b>Print</b>, then choose <b>Print</b> in the share sheet (or Save to Files).</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>If something looks wrong</h2>
+    <ul>
+      <li><b>Missing a recent change or update:</b> swipe Forkast away in the app switcher and open it again. The version is at the bottom of the <b>⋮</b> screen.</li>
+      <li><b>Recipes or photos not syncing:</b> check for the green <b>Synced</b> dot; tap <b>Reconnect Drive</b> if shown, or <b>⋮ → Sync now</b>.</li>
+      <li><b>A link won't read:</b> use the <b>Add to Forkast</b> shortcut from Safari, or copy the recipe text and use <b>+ Add recipe → Paste</b>.</li>
+    </ul>
+  </section>
+
+  <div class="checklist"><h2 style="margin-top:18px">Checklist</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li><span class="tick"></span>Forkast icon on the Home Screen</li>
+    <li><span class="tick"></span>Google Drive connected in the app (green Synced dot)</li>
+    <li><span class="tick"></span>“Add to Forkast” shortcut set up and showing in Safari's Share menu</li>
+    <li><span class="tick"></span>Google Drive connected in Safari's Forkast tab too</li>
+  </ul></div>
+  <footer>Forkast · <span class="url">miandza.github.io/forkast</span> · <a href="privacy.html">Privacy</a></footer>
+</main>
+</body>
+</html>
