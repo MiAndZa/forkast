@@ -730,7 +730,10 @@ function openDetail(id) {
   // iPhone and iPad print through a PDF; get it ready now so the share sheet can open straight from the tap.
   const pdfPrep = IS_IOS ? pdfJob(Promise.all([loadJsPdf(), photoForPdf(imgs[0])])) : null;
   $("#printBtn", m).onclick = e => {
-    if (!IS_IOS) return printNow(r.title);
+    if (!IS_IOS) return printNow(r.title, async () => {
+      const [J, photo] = await Promise.all([loadJsPdf(), photoForPdf(imgs[0])]);
+      return recipePdf(J, state.recipes.get(id) || r, photo);
+    });
     whenPdfReady(e.currentTarget, pdfPrep, ([J, photo]) => sharePdf(recipePdf(J, state.recipes.get(id) || r, photo), r.title));
   };
   $("#editBtn", m).onclick = () => openEditor(r);
@@ -751,13 +754,38 @@ function preparePrint(html) {
   if (!a) { a = document.createElement("div"); a.id = "printArea"; document.body.appendChild(a); }
   a.innerHTML = html;
 }
-function printNow(title) {
+// makePdf: () => Promise<Blob>, offered as a download if no print dialog opens (some Android browsers and home-screen
+// apps ignore window.print()). A dialog that opens fires beforeprint, so its absence after a moment means nothing happened.
+function printNow(title, makePdf) {
   const prev = document.title;
   document.title = title; // becomes the file name when saving as PDF
   document.body.classList.add("printing");
+  let opened = false;
+  const mark = () => { opened = true; };
   const done = () => { document.body.classList.remove("printing"); document.title = prev; window.removeEventListener("afterprint", done); };
+  window.addEventListener("beforeprint", mark);
   window.addEventListener("afterprint", done);
   window.print();
+  setTimeout(() => {
+    window.removeEventListener("beforeprint", mark);
+    if (opened || !makePdf) return;
+    done();
+    offerPdf(title, makePdf);
+  }, 1500);
+}
+function offerPdf(title, makePdf) {
+  const m = openModal(`<div class="m-head"><h2>Print “${esc(title)}”</h2>${closeBtn}</div>
+    <div class="m-body"><p style="margin:0">This browser didn't open a print window. Download the printout as a PDF instead, then open it and print from there.</p><div class="status" id="pdfStatus"></div></div>
+    <div class="m-foot"><button class="btn ghost" type="button" data-close>Cancel</button><button class="btn primary" type="button" id="pdfGo">Download PDF</button></div>`, { narrow: true });
+  $("#pdfGo", m).onclick = async () => {
+    const st = $("#pdfStatus", m); st.className = "status"; st.innerHTML = `<span class="spin"></span>Making the PDF…`;
+    try {
+      const blob = await makePdf(), a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = title.replace(/[\\/:*?"<>|]+/g, "").slice(0, 80) + ".pdf";
+      document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      closeModal(); toast("PDF downloaded");
+    } catch (e) { st.className = "status err"; st.textContent = e.message || "Couldn't make the PDF"; }
+  };
 }
 function recipePrintHtml(r) {
   const img = allImgs(r)[0];
@@ -931,9 +959,9 @@ function drawLinkAdd(m, url = "") {
       <p>These send the recipe from the page you have open, so they also work on sites that block readers, like Allrecipes.</p>
       <p><b>iPhone or iPad</b> (Shortcuts app): tap <b>+</b> to make a shortcut named <b>Add to Forkast</b>. Its only action is <b>Run JavaScript on Web Page</b>, running on the <b>Shortcut Input</b>: replace its code with the script below. Don't add Open URLs; the script opens Forkast itself. In the shortcut's settings, turn on <b>Show in Share Sheet</b>. On a recipe page in Safari, tap Share → Add to Forkast, and that tab turns into Forkast with the recipe ready to save.
       <span style="display:flex;gap:8px;margin-top:6px"><button class="btn sm" type="button" id="copyShortcut">Copy script</button></span></p>
-      <p><b>Computer</b> (Chrome, Edge or Firefox):</p>${bookmarkHelp()}
-      <p><b>Android:</b> install Forkast to your home screen, then pick Forkast in the share menu.</p>
-      <p>Recipes sent this way open in the browser. Connect Google Drive there too, and they sync to your Forkast app.</p>
+      <p><b>Computer</b> (Chrome, Edge or Firefox):</p>${bookmarkHelp(false)}
+      <p><b>Android:</b> with Forkast installed, tap <b>Share</b> on a recipe page in Chrome and pick <b>Forkast</b>. For sites that block readers, set up the bookmark (Chrome):</p>${bookmarkHelp(true)}
+      <p>On iPhone and on computers, recipes sent this way open in the browser. Connect Google Drive there too, and they sync to your Forkast app.</p>
     </details>${aiTip}`;
   foot.innerHTML = `<button class="btn primary" type="button" id="linkGo">Read recipe</button>`;
   const inp = $("#linkUrl", m), st = $("#linkStatus", m), btn = $("#linkGo", m);
@@ -945,6 +973,7 @@ function drawLinkAdd(m, url = "") {
     try { const t = await navigator.clipboard.readText(); const u = findUrl(t); inp.value = u || t.trim(); if (u) go(); } catch { inp.focus(); }
   };
   const go = async () => {
+    $("#linkHelp", m)?.remove();
     const u = findUrl(inp.value);
     if (!u) { st.className = "status err"; st.textContent = "Enter a web link that starts with https://"; inp.focus(); return; }
     inp.value = u; btn.disabled = true;
@@ -954,8 +983,8 @@ function drawLinkAdd(m, url = "") {
       openEditor(r, true);
     } catch (e) {
       st.className = "status err"; st.textContent = e.message || "Couldn't read that page."; btn.disabled = false;
-      // On a computer, put the bookmark right here instead of inside the collapsed help.
-      if (!IS_IOS && e.blocked) st.insertAdjacentHTML("beforeend", `<div style="margin-top:8px;color:var(--ink)">To add it from the page, set up the <b>Add to Forkast</b> bookmark once:</div>${bookmarkHelp()}`);
+      // On a computer or Android, put the bookmark right under the error instead of inside the collapsed help.
+      if (!IS_IOS && e.blocked) st.insertAdjacentHTML("afterend", `<div id="linkHelp" style="font-size:14px"><div style="margin-top:4px">To add it from the page, set up the <b>Add to Forkast</b> bookmark once${IS_ANDROID ? " in Chrome" : ""}:</div>${bookmarkHelp()}</div>`);
     }
   };
   btn.onclick = go;
@@ -1035,7 +1064,7 @@ function parseRecipeText(text) {
    so the server never sees it; GitHub Pages refuses long addresses): base64url of
    {u: page URL, r: the Recipe's fields that ldToRecipe reads, photo?: a JPEG data URL}. The photo is copied there because
    sites behind bot protection (the Allrecipes family) refuse their images to devices that haven't visited them. */
-const APP_VERSION = "2026-11-26"; // shown in Your data, so it's clear which version a device is running
+const APP_VERSION = "2026-12-10"; // shown in Your data, so it's clear which version a device is running
 const READER_URL ="https://script.google.com/macros/s/AKfycbyEtetYVZt1pvPZHAuPhFbTM0xK7G4DYrYEVoHMXnVkk_mL31vyaE0zM6y8FFOU9o7LvA/exec";
 const JINA = "https://r.jina.ai/";
 const SHARE_BASE = new URL("./", location.href).href;
@@ -1089,9 +1118,17 @@ function grabRecipe(base, done) {
 const GRAB_SRC = String(grabRecipe).replace(/\s*\n\s*/g, " ");
 const BOOKMARKLET = `javascript:void((${GRAB_SRC})(${JSON.stringify(SHARE_BASE)},function(u){location.href=u;}))`;
 const IS_IOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const MOD = /Mac/.test(navigator.platform) ? "⌘" : "Ctrl";
-// Setting up the bookmarklet in Chrome, Edge or Firefox. Shown in the Link tab's help, and after a blocked site fails.
-function bookmarkHelp() {
+// Setting up the bookmarklet. Shown in the Link tab's help, and after a blocked site fails.
+// Chrome on Android has no bookmarks bar: a bookmarklet runs by typing its name in the address bar and tapping it.
+function bookmarkHelp(android = IS_ANDROID) {
+  if (android) return `<ol style="margin:4px 0 10px;padding-left:20px;font-size:14px">
+    <li><button class="btn sm" type="button" data-bmcopy>Copy bookmark address</button></li>
+    <li>In Chrome, on any page, tap <b>⋮</b> then the <b>☆</b> star to bookmark it. Tap <b>Edit</b> on the message that appears (or find it under <b>⋮ → Bookmarks</b>, tap its <b>⋮ → Edit</b>).</li>
+    <li>Change the name to <b>Add to Forkast</b>, replace the URL with the address you copied, and go back to save.</li>
+    <li>On a recipe page (Serious Eats, Allrecipes…), tap the address bar, type <b>Add to Forkast</b>, and tap the bookmark in the suggestions (the one with the star). The page turns into Forkast with the recipe and its photo, ready to save.</li>
+  </ol>`;
   return `<ol style="margin:4px 0 10px;padding-left:20px;font-size:14px">
     <li>Show the bookmarks bar: press <b>${MOD}+Shift+B</b>.</li>
     <li>Drag this button onto the bar: <a class="btn sm" href="${esc(BOOKMARKLET)}" data-bm>Add to Forkast</a></li>
@@ -1346,7 +1383,7 @@ function openData() {
       <div class="field"><span class="lbl-s">Google Drive sync</span><div class="field" id="driveBox"></div></div>
       <div class="field"><span class="lbl-s">Back up</span><div><button class="btn" type="button" id="expAll">Download backup</button></div><span class="hint">${n} recipe${n === 1 ? "" : "s"} with photos, plus every week's plan and shopping list, in one .json file you can import on another device.</span></div>
       <div class="field"><span class="lbl-s">Import</span><div><button class="btn" type="button" data-addmode="import">Import recipes…</button></div><span class="hint">From a backup, or recipes exported from <a href="${ARTIFACT_URL}" target="_blank" rel="noopener">Forkast on claude.ai</a>.</span></div>
-      <div class="field"><span class="lbl-s">Another device</span><span class="hint" style="margin:0">Step-by-step, printable: <a href="ios-setup.html" target="_blank" rel="noopener">set up Forkast on an iPhone or iPad</a>.</span></div>
+      <div class="field"><span class="lbl-s">Another device</span><span class="hint" style="margin:0">Step-by-step, printable setup guides: <a href="ios-setup.html" target="_blank" rel="noopener">iPhone or iPad</a> · <a href="android-setup.html" target="_blank" rel="noopener">Android</a>.</span></div>
       <div class="status" id="dataStatus"></div>
       <p class="muted" style="font-size:12px;margin:0"><span id="photoStat"></span><br>Forkast version ${APP_VERSION}${lastLinkNote()}</p>
     </div>`, { narrow: true });
@@ -1610,7 +1647,7 @@ $("#printList").onclick = e => {
   if (!items.length) { toast("Nothing left to buy"); return; }
   if (IS_IOS) { whenPdfReady(e.currentTarget, shopPdfPrep(), J => sharePdf(shopPdf(J, items), "Shopping list")); return; }
   preparePrint(shopPrintHtml(items));
-  printNow("Shopping list");
+  printNow("Shopping list", async () => shopPdf(await loadJsPdf(), items));
 };
 $("#discForm").addEventListener("submit", e => { e.preventDefault(); const q = $("#discQ").value.trim(); if (q) runDisc("q", q); renderDisc(); });
 $("#discRandom").onclick = () => runDisc("random");

@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Forkast Android Setup</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<style>
+:root { --bg: #F4F6F1; --surface: #fff; --ink: #17241D; --muted: #5C6A62; --line: #DCE3DA; --accent: #2E6A4E; --tint: #E5EEE7; }
+@media (prefers-color-scheme: dark) { :root { --bg: #0F1512; --surface: #18201B; --ink: #E6ECE7; --muted: #98A69D; --line: #2A352E; --accent: #74C29A; --tint: #1D2A22; } }
+* { box-sizing: border-box }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 760px; margin: 0 auto; padding: 28px 16px 64px; }
+h1 { font-size: 30px; line-height: 1.15; margin: 0 0 4px; }
+h2 { font-size: 20px; margin: 0 0 4px; display: flex; gap: 10px; align-items: baseline; }
+h2 .n { flex: none; display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: var(--surface); font-size: 15px; }
+.lead { color: var(--muted); margin: 0 0 18px; }
+section { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; margin: 0 0 14px; break-inside: avoid; }
+section > p.why { color: var(--muted); margin: 0 0 8px; font-size: 15px; }
+ol, ul { margin: 6px 0 0; padding-left: 22px; }
+li { margin: 0 0 6px; }
+li::marker { font-weight: 700; color: var(--accent); }
+b { font-weight: 650; }
+code, .url { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.92em; background: var(--tint); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+.note { background: var(--tint); border-radius: 8px; padding: 10px 12px; margin: 10px 0 0; font-size: 15px; }
+.bar { display: flex; gap: 10px; flex-wrap: wrap; margin: 0 0 20px; }
+.btn { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 9px 18px; background: var(--accent); color: var(--surface); cursor: pointer; text-decoration: none; }
+.btn.ghost { background: transparent; color: var(--accent); box-shadow: inset 0 0 0 1px var(--line); }
+.tick { display: inline-block; width: 13px; height: 13px; border: 1.5px solid currentColor; border-radius: 3px; vertical-align: -1px; margin-right: 6px; }
+a { color: var(--accent); }
+footer { color: var(--muted); font-size: 14px; margin-top: 18px; }
+@media print {
+  @page { margin: 14mm; }
+  :root { --bg: #fff; --surface: #fff; --ink: #000; --muted: #444; --line: #bbb; --accent: #2E6A4E; --tint: #eef2ee; }
+  body { font-size: 11pt; line-height: 1.42; }
+  main { max-width: none; padding: 0; }
+  h1 { font-size: 21pt; }
+  h2 { font-size: 13.5pt; }
+  h2 .n { width: 20px; height: 20px; font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  section { padding: 10px 14px; margin-bottom: 9px; border-radius: 8px; break-inside: auto; }
+  h2, section > p.why { break-after: avoid; }
+  li { break-inside: avoid; }
+  .checklist { break-inside: avoid; }
+  .note, code, .url { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .bar { display: none; }
+  li { margin-bottom: 3px; }
+}
+</style>
+</head>
+<body>
+<main>
+  <h1>Setting up Forkast on an Android phone or tablet</h1>
+  <p class="lead">About 10 minutes. You need the phone, the Chrome browser, and the Google account that holds your Forkast recipes. Menu names can be worded a little differently between Android phones and versions.</p>
+  <div class="bar"><button class="btn" type="button" onclick="print()">Print these steps</button><a class="btn ghost" href="./">Open Forkast</a></div>
+
+  <section>
+    <h2><span class="n">1</span>Install the app</h2>
+    <ol>
+      <li>Open <b>Chrome</b>.</li>
+      <li>Go to <span class="url">miandza.github.io/forkast</span></li>
+      <li>Tap <b>⋮</b> (top right), then <b>Add to Home screen</b> (on some phones it says <b>Install app</b>).</li>
+      <li>Tap <b>Install</b>. A green Forkast icon appears on the Home screen and in the app list.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="n">2</span>Connect your recipes with Google Drive</h2>
+    <p class="why">Google Drive keeps recipes, photos, plans and shopping lists the same on every device.</p>
+    <ol>
+      <li>Open <b>Forkast</b> from the Home screen icon.</li>
+      <li>Tap <b>⋮</b> (top right of Forkast), then <b>Connect Google Drive</b>.</li>
+      <li>Choose the Forkast Google account and tap <b>Allow</b>.</li>
+      <li>A green <b>Synced</b> dot appears at the top, and your recipes arrive within a few seconds.</li>
+    </ol>
+    <p class="note">Google sign-in lasts about an hour. When the top shows <b>Reconnect Drive</b>, tap it. Nothing is lost in the meantime: changes are saved on the phone and upload when you reconnect.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">3</span>Send recipes from Chrome to Forkast</h2>
+    <ol>
+      <li>On a recipe page in Chrome, tap <b>Share</b> (in <b>⋮</b>, or the share icon in the address bar).</li>
+      <li>Pick <b>Forkast</b>. The first time, you may need to tap <b>More</b> to find it.</li>
+      <li>Forkast opens with the recipe filled in. Check it and tap <b>Save recipe</b>.</li>
+    </ol>
+  </section>
+
+  <section>
+    <h2><span class="n">4</span>Set up the “Add to Forkast” bookmark</h2>
+    <p class="why">Some recipe sites (Serious Eats, Allrecipes, Simply Recipes, EatingWell…) block Forkast from reading a shared link. This bookmark sends the recipe and its photo straight from the page you're looking at. You only set it up once.</p>
+    <ol>
+      <li>In Forkast, tap <b>+ Add recipe</b>, open <b>Add straight from a recipe page</b>, and under Android tap <b>Copy bookmark address</b>.</li>
+      <li>In Chrome, on any page, tap <b>⋮</b>, then the <b>☆</b> star to bookmark the page.</li>
+      <li>Tap <b>Edit</b> on the message that pops up. (Missed it? Tap <b>⋮ → Bookmarks</b>, then the new bookmark's <b>⋮ → Edit</b>.)</li>
+      <li>Change the name to <b>Add to Forkast</b>.</li>
+      <li>Delete the URL and paste the address you copied. Go back to save.</li>
+    </ol>
+    <p class="note"><b>To use it:</b> on a recipe page, tap the address bar, type <b>Add to Forkast</b>, and tap the bookmark in the suggestions (the one with the star). The page turns into Forkast with the recipe ready to save.</p>
+  </section>
+
+  <section>
+    <h2><span class="n">5</span>Everyday use</h2>
+    <ul>
+      <li><b>Add from a link:</b> share it to Forkast, or <b>+ Add recipe → Link</b> and tap <b>Paste</b>.</li>
+      <li><b>Add from Serious Eats, Allrecipes and similar sites:</b> use the <b>Add to Forkast</b> bookmark on the recipe page.</li>
+      <li><b>Add from a cookbook or recipe card:</b> <b>+ Add recipe → Photo</b>, take the picture, then <b>Read recipe from photos</b>.</li>
+      <li><b>Plan the week:</b> open a recipe and tap <b>Add to week</b>. The <b>Shopping</b> tab builds the list from the week's meals.</li>
+      <li><b>Print a recipe or the shopping list:</b> tap <b>Print</b> and choose a printer or <b>Save as PDF</b>. If no print screen opens, Forkast offers <b>Download PDF</b>; open the PDF and print from there.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2><span class="n">6</span>If something looks wrong</h2>
+    <ul>
+      <li><b>Missing a recent change or update:</b> close Forkast from the recent-apps screen and open it again. The version is at the bottom of the <b>⋮</b> screen.</li>
+      <li><b>Recipes or photos not syncing:</b> check for the green <b>Synced</b> dot; tap <b>Reconnect Drive</b> if shown, or <b>⋮ → Sync now</b>.</li>
+      <li><b>Forkast isn't in the Share menu:</b> make sure it's installed (step 1), then tap <b>More</b> in the Share menu.</li>
+      <li><b>A link won't read:</b> use the <b>Add to Forkast</b> bookmark on the page, or copy the recipe text and use <b>+ Add recipe → Paste</b>.</li>
+    </ul>
+  </section>
+
+  <div class="checklist"><h2 style="margin-top:18px">Checklist</h2>
+  <ul style="list-style:none;padding-left:0">
+    <li><span class="tick"></span>Forkast icon on the Home screen</li>
+    <li><span class="tick"></span>Google Drive connected (green Synced dot)</li>
+    <li><span class="tick"></span>Forkast shows up in Chrome's Share menu</li>
+    <li><span class="tick"></span>“Add to Forkast” bookmark set up in Chrome</li>
+  </ul></div>
+  <footer>Forkast · <span class="url">miandza.github.io/forkast</span> · <a href="privacy.html">Privacy</a> · <a href="ios-setup.html">iPhone/iPad guide</a></footer>
+</main>
+</body>
+</html>
