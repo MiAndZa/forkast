@@ -48,8 +48,18 @@ function parseIngredient(raw) {
   if (s.startsWith("(")) { const end = s.indexOf(")"); if (end > 0) { note = s.slice(1, end); s = s.slice(end + 1).trim(); } }
   const u = s.match(unitRe);
   if (u && (qty !== null || /^(pinch|dash|handful|bunch)/i.test(u[1]))) { unit = ALIAS[u[1].toLowerCase().replace(/\s+/g, " ")] || null; s = s.slice(u[0].length).trim(); if (qty === null) qty = 1; }
+  // A size can also follow the unit: "1 can (14 oz) diced tomatoes".
+  if (!note && unit && s.startsWith("(")) { const end = s.indexOf(")"); if (end > 0) { note = s.slice(1, end); s = s.slice(end + 1).trim(); } }
   s = s.replace(/^of\s+/i, "").trim();
   return { raw: String(raw || "").trim(), qty, unit, name: s || String(raw || "").trim(), note };
+}
+// Containers whose size matters when shopping ("1 can (14 oz)" and "1 can (28 oz)" are different things to buy).
+const CONTAINERS = new Set(["can", "jar", "package", "bottle", "bag", "box"]);
+const SIZE_UNITS = { oz: "oz", ounce: "oz", ounces: "oz", g: "g", gram: "g", grams: "g", kg: "kg", ml: "ml", l: "l", lb: "lb", lbs: "lb", pound: "lb", pounds: "lb", "fl oz": "fl oz", "fluid ounce": "fl oz", "fluid ounces": "fl oz" };
+// "14 oz", "14.5-ounce", "400g", "15 oz each" → "14 oz", "14.5 oz", "400 g", "15 oz"; anything else → "".
+function containerSize(note) {
+  const m = String(note || "").toLowerCase().match(/(\d+(?:\.\d+)?)\s*-?\s*(fl\.?\s*oz|fluid ounces?|ounces?|oz|grams?|g|kg|ml|l|lbs?|pounds?)\.?(?![a-z])/);
+  return m ? `${m[1]} ${SIZE_UNITS[m[2].replace(/\.\s*/, " ").replace(/\s+/g, " ")] || m[2]}` : "";
 }
 
 const DROP = new Set("fresh freshly chopped diced minced sliced thinly thickly finely roughly coarsely grated shredded peeled seeded cored crushed large small medium extra virgin organic boneless skinless halved quartered cubed packed softened melted divided optional ripe trimmed rinsed drained cooked uncooked dry dried whole raw lean plus more about approx approximately good quality to taste for serving garnish".split(" "));
@@ -62,6 +72,14 @@ function singular(w) {
   if (/oes$/.test(w)) return w.slice(0, -1);
   if (/s$/.test(w)) return w.slice(0, -1);
   return w;
+}
+// Like nameKey, but keeps descriptors ("diced", "crushed", "whole") and drops "can of" / "canned" wording.
+function cannedKey(name) {
+  const words = cleanName(name).toLowerCase().replace(/[^a-z\s-]/g, " ").replace(/-/g, " ").split(/\s+/)
+    .filter(w => w && !["of", "canned", "tinned", "can", "cans", "tin", "jar", "jarred"].includes(w));
+  if (!words.length) return nameKey(name);
+  words[words.length - 1] = singular(words[words.length - 1]);
+  return words.join(" ");
 }
 function cleanName(name) {
   return String(name).replace(/\([^)]*\)/g, " ").split(",")[0].replace(/\b(to taste|for serving|for garnish|or more|as needed)\b.*$/i, "").replace(/\s+/g, " ").trim();
@@ -511,7 +529,9 @@ function buildShopping() {
     const r = state.recipes.get(slot.recipeId); if (!r) continue;
     const factor = r.servings ? (slot.servings || r.servings) / r.servings : 1;
     for (const ing of recipeIngredients(r)) {
-      let key = nameKey(ing.name); if (!key) continue; if (["can", "jar"].includes(ing.unit) && !/^canned /.test(key)) key = "canned " + key;
+      let key = nameKey(ing.name); if (!key) continue;
+      // Canned and jarred goods keep words like "diced" and "crushed": those are different products on the shelf.
+      if (["can", "jar"].includes(ing.unit)) key = "canned " + cannedKey(ing.name);
       let e = map.get(key);
       if (!e) { e = { key, name: cleanName(ing.name).toLowerCase() || key, vol: 0, volMetric: true, mass: 0, massMetric: true, units: {}, none: false, sources: new Set(), aisle: aisleFor(key) }; map.set(key, e); }
       e.sources.add(r.title);
@@ -519,14 +539,22 @@ function buildShopping() {
       const q = ing.qty * factor;
       if (ing.unit && VOL[ing.unit]) { e.vol += q * VOL[ing.unit]; if (!["ml", "l"].includes(ing.unit)) e.volMetric = false; }
       else if (ing.unit && MASS[ing.unit]) { e.mass += q * MASS[ing.unit]; if (!["g", "kg"].includes(ing.unit)) e.massMetric = false; }
-      else { const u = ing.unit || ""; e.units[u] = (e.units[u] || 0) + q; }
+      else {
+        // A container's size travels with it, so cans of different sizes stay separate lines: "can|14 oz".
+        const size = CONTAINERS.has(ing.unit) ? containerSize(ing.note) : "";
+        const u = (ing.unit || "") + (size ? "|" + size : "");
+        e.units[u] = (e.units[u] || 0) + q;
+      }
     }
   }
   const items = [...map.values()].map(e => {
     const parts = [];
     if (e.mass) parts.push(fmtMass(e.mass, e.massMetric));
     if (e.vol) parts.push(fmtVol(e.vol, e.volMetric));
-    for (const [u, q] of Object.entries(e.units)) parts.push(u ? `${fmtNum(q)} ${plural(u, q)}` : fmtNum(Math.ceil(q * 4) / 4));
+    for (const [uk, q] of Object.entries(e.units)) {
+      const [u, size] = uk.split("|");
+      parts.push(u ? `${fmtNum(q)} ${plural(u, q)}${size ? ` (${size})` : ""}` : fmtNum(Math.ceil(q * 4) / 4));
+    }
     return { key: e.key, name: e.name, qty: parts.join(" + "), sources: [...e.sources], aisle: e.aisle, manual: false };
   });
   for (const x of state.shop.extras) items.push({ key: "x_" + x.id, id: x.id, name: x.name, qty: x.qty || "", sources: [], aisle: "Added by you", manual: true });
@@ -1064,7 +1092,7 @@ function parseRecipeText(text) {
    so the server never sees it; GitHub Pages refuses long addresses): base64url of
    {u: page URL, r: the Recipe's fields that ldToRecipe reads, photo?: a JPEG data URL}. The photo is copied there because
    sites behind bot protection (the Allrecipes family) refuse their images to devices that haven't visited them. */
-const APP_VERSION = "2026-12-10"; // shown in Your data, so it's clear which version a device is running
+const APP_VERSION = "2026-12-18"; // shown in Your data, so it's clear which version a device is running
 const READER_URL ="https://script.google.com/macros/s/AKfycbyEtetYVZt1pvPZHAuPhFbTM0xK7G4DYrYEVoHMXnVkk_mL31vyaE0zM6y8FFOU9o7LvA/exec";
 const JINA = "https://r.jina.ai/";
 const SHARE_BASE = new URL("./", location.href).href;
@@ -1630,7 +1658,7 @@ $("#addItemForm").addEventListener("submit", e => {
   e.preventDefault();
   const v = $("#addItemInput").value.trim(); if (!v) return;
   const p = parseIngredient(v);
-  state.shop.extras.push({ id: uid(), name: p.qty != null ? p.name : v, qty: p.qty != null ? fmtQty(p.qty, p.unit) : "" });
+  state.shop.extras.push({ id: uid(), name: p.qty != null ? p.name : v, qty: p.qty != null ? fmtQty(p.qty, p.unit) + (p.note ? ` (${p.note})` : "") : "" });
   $("#addItemInput").value = ""; saveShop(); renderAll();
 });
 $("#resetChecks").onclick = () => { state.shop.status = {}; saveShop(); renderAll(); toast("All items set back to “to buy”"); };
