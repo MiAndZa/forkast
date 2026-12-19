@@ -236,3 +236,12 @@ h3.sec { font-family: var(--f-body); font-size: 12px; text-transform: uppercase;
   #printArea .p-check { list-style: none; padding: 0 }
   #printArea .p-check li::before { content: ""; display: inline-block; width: 9pt; height: 9pt; border: 1px solid #000; border-radius: 2px; margin-right: 6pt; vertical-align: -1pt }
 }
+
+/* Photo tab: each photo has Rotate and Crop under it; the crop editor shows the photo with a box dragged over it. */
+.thumb-item { display: flex; flex-direction: column; gap: 4px; align-items: center }
+.thumb-tools { display: flex; gap: 4px }
+.thumb-tools .btn.sm { padding: 3px 8px; font-size: 12px }
+.thumb-badge { position: absolute; left: 3px; bottom: 3px; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; padding: 1px 5px; border-radius: 4px }
+.crop-stage { position: relative; display: inline-block; max-width: 100%; margin-top: 10px; touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair; line-height: 0; overflow: hidden }
+.crop-stage img { display: block; max-width: 100%; max-height: 60vh; pointer-events: none }
+.crop-box { position: absolute; border: 2px solid var(--saffron); box-shadow: 0 0 0 9999px rgba(0,0,0,.45); pointer-events: none }

@@ -1023,7 +1023,7 @@ function drawLinkAdd(m, url = "") {
 function drawPasteAdd(m) {
   const body = $("#addBody", m), foot = $("#addFoot", m);
   body.innerHTML = `
-    <div class="field"><label for="pasteTxt">Recipe text</label><textarea id="pasteTxt" rows="10" placeholder="Paste a recipe copied from a website, email or note: the title, ingredients and steps."></textarea>
+    <div class="field"><label for="pasteTxt">Recipe text</label><textarea id="pasteTxt" rows="10" placeholder="Paste a recipe copied from a website, email, note or photo: the title, ingredients and steps."></textarea>
     <span class="hint">Forkast splits it into title, ingredients and steps. You check everything before saving.</span></div>
     <div class="field"><label for="pasteUrl">Source link (optional)</label><input type="url" id="pasteUrl" placeholder="https://"></div>
     <div class="status" id="pasteStatus"></div>${aiTip}`;
@@ -1044,11 +1044,19 @@ const H_ING = /^(ingredients?|you(?:'|’)ll need|you will need|what you(?:'|’
 const H_STEP = /^(instructions?|directions?|method|steps|preparation|how to make(?: it)?)\b\s*:?$/i;
 const H_NOTE = /^((?:recipe |cook'?s )?notes?|tips?)\b\s*:?$/i;
 const stripStepNo = s => s.replace(/^\s*(step\s*)?\d+[.):\s-]+/i, "").trim();
+// "2", "1 1/2", "½ cup", "200 g": just an amount, maybe with a unit, and nothing to buy.
+function isAmountOnly(l) {
+  const m = l.match(/^([\d¼½¾⅓⅔⅛⅜⅝⅞⅕]+(?:[\s./-]*[\d¼½¾⅓⅔⅛⅜⅝⅞⅕]+)*)\s*([a-z. ]*)$/i);
+  return !!m && l.length <= 14 && (!m[2].trim() || !!ALIAS[m[2].trim().toLowerCase().replace(/\.$/, "")]);
+}
+const openParen = s => (s.match(/\(/g) || []).length > (s.match(/\)/g) || []).length;
 function parseRecipeText(text) {
   const out = { title: "", servings: null, totalTime: "", ingredients: [], steps: [], tags: [], notes: "" };
   const intro = [], notes = [];
-  let sec = "intro", newStep = false;
-  for (let l of String(text).replace(/\r/g, "").split("\n")) {
+  let sec = "intro", newStep = false, heldQty = "";
+  // Text copied out of a photo or a narrow page: re-join words split by a hyphen at the end of a line.
+  const lines = String(text).replace(/\r/g, "").replace(/([a-z])-\n\s*([a-z])/g, "$1$2").split("\n");
+  for (let l of lines) {
     l = l.replace(/\s+/g, " ").replace(/^#+\s*/, "").trim();
     if (!l) continue;
     if (H_ING.test(l)) { sec = "ing"; continue; }
@@ -1058,12 +1066,28 @@ function parseRecipeText(text) {
     if (sv && !out.servings) { out.servings = +sv[1]; continue; }
     const tm = l.match(/^total(?: time)?\s*:?\s*(.+)$/i);
     if (tm && !out.totalTime) { out.totalTime = tm[1]; continue; }
+    // A page number on its own line. (In the ingredients a lone number is an amount; in the steps, a step number.)
+    if ((sec === "intro" || sec === "note") && /^(page\s*)?\d{1,3}$/i.test(l)) continue;
     if (sec === "intro") intro.push(l);
-    else if (sec === "ing") { if (!/:$/.test(l)) out.ingredients.push(l.replace(BULLET, "")); }
+    else if (sec === "ing") {
+      if (/:$/.test(l)) continue;
+      l = l.replace(BULLET, "");
+      // An amount on its own line ("2", "1 1/2 cups") belongs to the next line, as in a two-column ingredient table.
+      if (isAmountOnly(l)) { heldQty = heldQty ? heldQty + " " + l : l; continue; }
+      if (heldQty) { if (!/^[\d¼½¾⅓⅔⅛⅜⅝⅞⅕]/.test(l)) l = heldQty + " " + l; heldQty = ""; }
+      // A wrapped line continues the previous ingredient when that one clearly isn't finished.
+      const prev = out.ingredients.length - 1;
+      if (prev >= 0 && !/^[\d¼½¾⅓⅔⅛⅜⅝⅞⅕(]/.test(l) && (/[,(–-]$|\b(and|or|of|to|plus|with|into|for|in)$/i.test(out.ingredients[prev]) || openParen(out.ingredients[prev])))
+        out.ingredients[prev] += " " + l;
+      else out.ingredients.push(l);
+    }
     else if (sec === "step") {
       if (/^(step\s*)?\d+[.):]?$/i.test(l)) { newStep = true; continue; }
       // Lines wrapped by a photo or a narrow page continue the previous step until it ends a sentence.
-      const marked = /^\s*(step\s*)?\d+[.):\s-]+/i.test(l) || BULLET.test(l), s = stripStepNo(l.replace(BULLET, "")), prev = out.steps.length - 1;
+      // A number starts a new step when it's written "3." / "3)" / "Step 3", or is plainly the next one; "30 minutes" isn't.
+      const prev = out.steps.length - 1, nm = l.match(/^\s*(step\s*)?(\d+)\s*([.):-])?\s/i);
+      const numbered = !!nm && (!!nm[1] || !!nm[3] || (+nm[2] === out.steps.length + 1 && (prev < 0 || /[.!?)]$/.test(out.steps[prev]))));
+      const marked = numbered || BULLET.test(l), s = numbered ? stripStepNo(l) : l.replace(BULLET, "").trim();
       if (!s) continue;
       if (prev >= 0 && !marked && !newStep && !/[.!?:)]$/.test(out.steps[prev])) out.steps[prev] += " " + s; else out.steps.push(s);
       newStep = false;
@@ -1092,7 +1116,7 @@ function parseRecipeText(text) {
    so the server never sees it; GitHub Pages refuses long addresses): base64url of
    {u: page URL, r: the Recipe's fields that ldToRecipe reads, photo?: a JPEG data URL}. The photo is copied there because
    sites behind bot protection (the Allrecipes family) refuse their images to devices that haven't visited them. */
-const APP_VERSION = "2026-12-18"; // shown in Your data, so it's clear which version a device is running
+const APP_VERSION = "2026-12-19"; // shown in Your data, so it's clear which version a device is running
 const READER_URL ="https://script.google.com/macros/s/AKfycbyEtetYVZt1pvPZHAuPhFbTM0xK7G4DYrYEVoHMXnVkk_mL31vyaE0zM6y8FFOU9o7LvA/exec";
 const JINA = "https://r.jina.ai/";
 const SHARE_BASE = new URL("./", location.href).href;
@@ -1262,20 +1286,30 @@ function mdRecipeText(md) {
   return title + "\n" + lines.slice(ing, end).map(l => l.replace(/^\s*[*+-]\s+/, "• ")).join("\n");
 }
 
+// The phone's own text recognition (Live Text on iPhone, Google Lens on Android) reads photos far better than
+// Tesseract; this explains copying the text out with it and pasting it into the Paste tab.
+function copyTextTip() {
+  const steps = IS_IOS ? "Open the photo in <b>Photos</b>, press and hold on the text, tap <b>Select All</b>, then <b>Copy</b>."
+    : IS_ANDROID ? "Open the photo in <b>Google Photos</b>, tap <b>Lens</b>, then <b>Text</b>, <b>Select all</b> and <b>Copy</b>."
+    : "On Windows, open the photo in the <b>Snipping Tool</b> or <b>Photos</b> and use <b>Text actions → Copy all text</b>; on a Mac, open it in <b>Photos</b> or <b>Preview</b>, select the text and copy it.";
+  return `<div class="banner" style="margin:0"><span><b>Best results: let your ${IS_IOS ? "iPhone" : IS_ANDROID ? "phone" : "computer"} read it.</b> ${steps} Then come back and use <button class="btn sm" type="button" data-amode="paste">Paste</button>. Add the photo in the editor if you want to keep it.</span></div>`;
+}
 function drawPhotoAdd(m) {
+  if (modalCleanup) { try { modalCleanup(); } catch {} modalCleanup = null; }
   const body = $("#addBody", m), foot = $("#addFoot", m);
-  body.innerHTML = `
-    <div class="drop" id="drop"><b>Take or choose photos of the recipe</b>Cookbook pages, printed recipe cards or screenshots, in page order. You can also paste a screenshot with Ctrl/Cmd+V.<div style="margin-top:12px"><button class="btn" type="button" id="pickFiles">Take or choose photos</button></div></div>
+  body.innerHTML = `${copyTextTip()}
+    <div class="drop" id="drop"><b>Or let Forkast read the photos</b>Cookbook pages, printed recipe cards or screenshots, in page order. You can also paste a screenshot with Ctrl/Cmd+V.<div style="margin-top:12px"><button class="btn" type="button" id="pickFiles">Take or choose photos</button></div></div>
     <div class="thumbs" id="pendThumbs"></div>
     <div class="status" id="photoStatus"></div>
-    <div class="muted" style="font-size:14px">Forkast reads printed text right on this device, and the photos are saved with the recipe. Handwriting usually doesn't read well; use “Fill in by hand” for that.</div>${aiTip}`;
+    <div class="muted" style="font-size:14px">Forkast reads printed text right on this device, and the photos are saved with the recipe. For a crisper read, <b>Crop</b> each photo to just the recipe text, and <b>Rotate</b> any that are sideways. Handwriting usually doesn't read well; use “Fill in by hand” for that.</div>${aiTip}`;
   foot.innerHTML = `<button class="btn ghost" type="button" id="photoNext" disabled>Fill in by hand</button><button class="btn primary" type="button" id="photoRead" disabled>Read recipe from photos</button>`;
   const drawThumbs = () => {
-    $("#pendThumbs", m).innerHTML = pendingImages.map((p, i) => `<figure><img src="${p.url}" alt="Recipe image ${i + 1}"><button type="button" data-rmimg="${i}" aria-label="Remove image">×</button></figure>`).join("");
+    $("#pendThumbs", m).innerHTML = pendingImages.map((p, i) => `<div class="thumb-item"><figure><img src="${p.url}" alt="Recipe image ${i + 1}"><button type="button" data-rmimg="${i}" aria-label="Remove image">×</button>${p.crop ? `<span class="thumb-badge">Cropped</span>` : ""}</figure>
+      <div class="thumb-tools"><button class="btn sm" type="button" data-rotimg="${i}" aria-label="Rotate image ${i + 1}">Rotate</button><button class="btn sm" type="button" data-cropimg="${i}" aria-label="Crop image ${i + 1}">Crop</button></div></div>`).join("");
     $("#photoNext", m).disabled = $("#photoRead", m).disabled = !pendingImages.length;
   };
   const addFiles = async files => {
-    for (const f of files) { if (!f.type.startsWith("image/")) continue; const b = await resizeImage(f); pendingImages.push({ blob: b, url: URL.createObjectURL(b) }); }
+    for (const f of files) { if (!f.type.startsWith("image/")) continue; const b = await resizeImage(f); pendingImages.push({ blob: b, url: URL.createObjectURL(b), src: f, rot: 0, crop: null }); }
     drawThumbs();
   };
   drawThumbs();
@@ -1287,7 +1321,18 @@ function drawPhotoAdd(m) {
   const onPaste = e => { const fs = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith("image/")); if (fs.length) { e.preventDefault(); addFiles(fs); } };
   document.addEventListener("paste", onPaste);
   modalCleanup = () => document.removeEventListener("paste", onPaste);
-  $("#pendThumbs", m).addEventListener("click", e => { const b = e.target.closest("[data-rmimg]"); if (!b) return; const [p] = pendingImages.splice(+b.dataset.rmimg, 1); URL.revokeObjectURL(p.url); drawThumbs(); });
+  $("#pendThumbs", m).addEventListener("click", async e => {
+    const rm = e.target.closest("[data-rmimg]"), rot = e.target.closest("[data-rotimg]"), crop = e.target.closest("[data-cropimg]");
+    if (rm) { const [p] = pendingImages.splice(+rm.dataset.rmimg, 1); URL.revokeObjectURL(p.url); drawThumbs(); }
+    if (rot) {
+      // Turning changes the saved copy too; a crop no longer lines up, so it's cleared.
+      const p = pendingImages[+rot.dataset.rotimg]; rot.disabled = true;
+      p.src ||= p.blob; p.rot = ((p.rot || 0) + 90) % 360; p.crop = null;
+      const b = await turnedCopy(p.src, p.rot); URL.revokeObjectURL(p.url); p.blob = b; p.url = URL.createObjectURL(b);
+      drawThumbs();
+    }
+    if (crop) drawCrop(m, +crop.dataset.cropimg);
+  });
   $("#photoNext", m).onclick = () => openEditor({ source: "photo" }, true);
   $("#photoRead", m).onclick = async () => {
     const st = $("#photoStatus", m), btn = $("#photoRead", m);
@@ -1295,12 +1340,115 @@ function drawPhotoAdd(m) {
     btn.disabled = true;
     say("Loading the text reader… the first time takes a little while.");
     try {
-      const text = await ocrImages(pendingImages.map(p => p.blob), p => say(`Reading the photos… ${Math.round(p * 100)}%`));
+      const text = await ocrImages(pendingImages, p => say(`Reading the photos… ${Math.round(p * 100)}%`));
       if (overlay.firstElementChild !== m) return;
       if (text.replace(/\s/g, "").length < 20) { st.className = "status err"; st.textContent = "Couldn't find readable text. Try a sharper, well-lit photo taken straight on, or fill it in by hand."; btn.disabled = false; return; }
       openEditor({ ...parseRecipeText(text), source: "photo" }, true);
     } catch (e) { st.className = "status err"; st.textContent = e.message || "Couldn't read the photos."; btn.disabled = false; }
   };
+}
+
+// Crop a photo for reading: drag across the recipe text. The crop is kept as fractions of the (turned) photo and
+// only affects reading; the saved photo stays whole.
+function drawCrop(m, i) {
+  const p = pendingImages[i]; if (!p) return;
+  if (modalCleanup) { try { modalCleanup(); } catch {} modalCleanup = null; }
+  const body = $("#addBody", m), foot = $("#addFoot", m);
+  let r = p.crop ? { ...p.crop } : null;
+  body.innerHTML = `<p style="margin:0">Drag across the part of the photo with the recipe text. Leave out page headers, pictures and other recipes.</p>
+    <div class="crop-stage" id="cropStage"><img src="${p.url}" alt="Photo to crop" draggable="false"><div class="crop-box" id="cropBox" hidden></div></div>`;
+  foot.innerHTML = `<button class="btn ghost" type="button" id="cropCancel">Cancel</button><button class="btn ghost" type="button" id="cropClear">Whole photo</button><button class="btn primary" type="button" id="cropDone">Use this area</button>`;
+  const stage = $("#cropStage", m), box = $("#cropBox", m);
+  const show = () => { box.hidden = !r; if (r) Object.assign(box.style, { left: r.x * 100 + "%", top: r.y * 100 + "%", width: r.w * 100 + "%", height: r.h * 100 + "%" }); };
+  const at = e => { const b = stage.getBoundingClientRect(); return [Math.min(1, Math.max(0, (e.clientX - b.left) / b.width)), Math.min(1, Math.max(0, (e.clientY - b.top) / b.height))]; };
+  let start = null;
+  stage.addEventListener("pointerdown", e => { e.preventDefault(); stage.setPointerCapture(e.pointerId); start = at(e); r = { x: start[0], y: start[1], w: 0, h: 0 }; show(); });
+  stage.addEventListener("pointermove", e => { if (!start) return; const [x, y] = at(e); r = { x: Math.min(x, start[0]), y: Math.min(y, start[1]), w: Math.abs(x - start[0]), h: Math.abs(y - start[1]) }; show(); });
+  stage.addEventListener("pointerup", () => { start = null; if (r && (r.w < 0.03 || r.h < 0.03)) r = null; show(); });
+  show();
+  $("#cropCancel", m).onclick = () => drawPhotoAdd(m);
+  $("#cropClear", m).onclick = () => { p.crop = null; drawPhotoAdd(m); };
+  $("#cropDone", m).onclick = () => { p.crop = r && r.w < 0.98 || r && r.h < 0.98 ? r : null; drawPhotoAdd(m); };
+}
+
+/* Getting a photo ready for the text reader. The saved copy of a photo is shrunk to 1600px, so reading uses the
+   original (p.src), turned (p.rot) and cropped (p.crop, fractions of the turned photo) as the person chose. It's
+   scaled so the text is big enough to read (long side 1800–3000px), made grey, and evened out: shadows and uneven
+   light are divided away using the brightest paper in each small block as the local white, then the contrast is
+   stretched. Tesseract does its own black-and-white step after that. */
+function loadImg(blob) {
+  return new Promise((res, rej) => { const u = URL.createObjectURL(blob), i = new Image(); i.onload = () => { URL.revokeObjectURL(u); res(i); }; i.onerror = e => { URL.revokeObjectURL(u); rej(e); }; i.src = u; });
+}
+function turnedSize(img, rot) { const w = img.naturalWidth, h = img.naturalHeight; return rot % 180 ? [h, w] : [w, h]; }
+function drawTurned(g, img, rot, rw, rh) { g.translate(rw / 2, rh / 2); g.rotate(rot * Math.PI / 180); g.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight / 2); }
+// The saved copy of a photo, turned and shrunk.
+async function turnedCopy(src, rot, max = 1600, q = 0.85) {
+  const img = await loadImg(src), [rw, rh] = turnedSize(img, rot), k = Math.min(1, max / Math.max(rw, rh));
+  const c = document.createElement("canvas"); c.width = Math.round(rw * k); c.height = Math.round(rh * k);
+  const g = c.getContext("2d"); g.scale(k, k); drawTurned(g, img, rot, rw, rh);
+  return new Promise(res => c.toBlob(b => res(b || src), "image/jpeg", q));
+}
+async function prepForOcr(p) {
+  const img = await loadImg(p.src || p.blob), rot = p.rot || 0, [rw, rh] = turnedSize(img, rot);
+  const c = p.crop || { x: 0, y: 0, w: 1, h: 1 };
+  const cx = c.x * rw, cy = c.y * rh, cw = Math.max(1, c.w * rw), ch = Math.max(1, c.h * rh), long = Math.max(cw, ch);
+  const k = Math.min(3000 / long, Math.max(1, 1800 / long)), W = Math.max(1, Math.round(cw * k)), H = Math.max(1, Math.round(ch * k));
+  const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+  const g = cv.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H); g.imageSmoothingQuality = "high";
+  g.scale(k, k); g.translate(-cx, -cy); drawTurned(g, img, rot, rw, rh);
+  const d = g.getImageData(0, 0, W, H), px = d.data, n = W * H, raw = new Float32Array(n), gray = new Float32Array(n);
+  for (let i = 0; i < n; i++) raw[i] = px[4 * i] * 0.299 + px[4 * i + 1] * 0.587 + px[4 * i + 2] * 0.114;
+  // A light 3×3 smoothing, so camera grain isn't read as specks of text.
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    let s = 0, m = 0;
+    for (let dy = -1; dy <= 1; dy++) { const yy = y + dy; if (yy < 0 || yy >= H) continue; for (let dx = -1; dx <= 1; dx++) { const xx = x + dx; if (xx >= 0 && xx < W) { s += raw[yy * W + xx]; m++; } } }
+    gray[y * W + x] = s / m;
+  }
+  // Local white: the brightest pixel in each block, smoothed with its neighbours.
+  const B = Math.max(12, Math.round(Math.max(W, H) / 50)), bw = Math.ceil(W / B), bh = Math.ceil(H / B), bmax = new Float32Array(bw * bh);
+  for (let y = 0; y < H; y += 2) for (let x = 0; x < W; x += 2) { const j = ((y / B) | 0) * bw + ((x / B) | 0); if (gray[y * W + x] > bmax[j]) bmax[j] = gray[y * W + x]; }
+  const bg = new Float32Array(bw * bh);
+  for (let by = 0; by < bh; by++) for (let bx = 0; bx < bw; bx++) {
+    let s = 0, m = 0;
+    for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const yy = by + dy, xx = bx + dx; if (yy >= 0 && yy < bh && xx >= 0 && xx < bw) { s += bmax[yy * bw + xx]; m++; } }
+    bg[by * bw + bx] = Math.max(40, s / m);
+  }
+  // Blocks far darker than the paper (the table, a hand, the next page in shadow) aren't page: they become blank
+  // instead of having their grain stretched into fake letters.
+  const sorted = Float32Array.from(bmax).sort(), paper = sorted[Math.floor(sorted.length * 0.9)] || 255;
+  const offPage = new Uint8Array(bw * bh); for (let j = 0; j < bmax.length; j++) offPage[j] = bmax[j] < paper * 0.35 ? 1 : 0;
+  const hist = new Uint32Array(256), out = new Uint8ClampedArray(n);
+  for (let y = 0; y < H; y++) {
+    const fy = Math.min(Math.max(y / B - 0.5, 0), bh - 1), y0 = fy | 0, y1 = Math.min(y0 + 1, bh - 1), ty = fy - y0;
+    for (let x = 0; x < W; x++) {
+      const fx = Math.min(Math.max(x / B - 0.5, 0), bw - 1), x0 = fx | 0, x1 = Math.min(x0 + 1, bw - 1), tx = fx - x0;
+      const b = (bg[y0 * bw + x0] * (1 - tx) + bg[y0 * bw + x1] * tx) * (1 - ty) + (bg[y1 * bw + x0] * (1 - tx) + bg[y1 * bw + x1] * tx) * ty;
+      const v = offPage[((y / B) | 0) * bw + ((x / B) | 0)] ? 255 : Math.min(255, gray[y * W + x] * 255 / b); out[y * W + x] = v; hist[v | 0]++;
+    }
+  }
+  // Stretch: the darkest 1% becomes black; paper stays white.
+  let lo = 0; for (let acc = 0; lo < 200 && (acc += hist[lo]) < n * 0.01; lo++);
+  const span = Math.max(30, 245 - lo);
+  for (let i = 0; i < n; i++) { const v = Math.max(0, Math.min(255, (out[i] - lo) * 255 / span)); px[4 * i] = px[4 * i + 1] = px[4 * i + 2] = v; px[4 * i + 3] = 255; }
+  g.setTransform(1, 0, 0, 1, 0, 0); g.putImageData(d, 0, 0);
+  return cv;
+}
+// Typical misreads in printed recipes: "l cup" for "1 cup", "Vz" or "%" for ½, "1O" for "10", "11/2" for 1 1/2,
+// "1b" for lb, stray specks on their own line or after a sentence.
+const OCR_UNITS = "(?:\\d|\\/|cups?|c\\b|tbsps?|tsps?|tablespoons?|teaspoons?|oz|ounces?|lbs?|pounds?|g\\b|kg|ml|cans?|cloves?|large|medium|small|pinch|stick)";
+function fixOcrText(text) {
+  return String(text).split("\n").map(l => l.trim()
+    .replace(new RegExp("^[lI|!]\\s*(?=" + OCR_UNITS + ")", "i"), "1 ")
+    .replace(/(^|\s)(?:Vz|V2|Y2|y2|%)(?=\s)/g, "$11/2")
+    .replace(/(^|\s)(?:Y4|V4|y4)(?=\s)/g, "$11/4")
+    .replace(/(\d)[oO](?=[\d\s]|$)/g, "$10")
+    .replace(/(\d) ?\/ ?(\d)/g, "$1/$2")
+    .replace(/(^|\s)([1-9])([1-3]\/[2348])(?=\s|$)/g, "$1$2 $3")      // "11/2 tsp" is 1 1/2, the space lost
+    .replace(/(\d\s*)(?:1b|Ib|1bs|Ibs)\b/g, "$1lb")                    // "4 1b" → "4 lb"
+    .replace(/^(\d+)([a-z]{3,})/i, "$1 $2")                             // "1lemon" → "1 lemon"
+    .replace(/([.,;:)])(\s+[A-Za-z0-9]{1,2})+$/, "$1")                  // specks after the end of a sentence: "twice. 4"
+  ).filter(l => !l || /[A-Za-z0-9]/.test(l) && !/^[^A-Za-z0-9]*[A-Za-z]?[^A-Za-z0-9]*$/.test(l)).join("\n");
 }
 
 /* On-device text recognition with Tesseract.js, loaded on first use. Its English data downloads once, then the browser caches it. */
@@ -1313,14 +1461,27 @@ function loadTesseract() {
     document.head.appendChild(s);
   });
 }
-async function ocrImages(blobs, onProgress) {
+// The reader's text without the words it was unsure of (specks, edges, pictures read as letters); a line keeps its
+// words only if enough of it was read with confidence. Falls back to the plain text if there's no word detail.
+// A cropped photo is mostly recipe text, so it can afford a lower bar (min) than a whole page with its edges.
+function confidentText(data, min = 45) {
+  const lines = (data.blocks || []).flatMap(b => (b.paragraphs || []).flatMap(p => p.lines || []));
+  if (!lines.length) return data.text || "";
+  return lines.map(l => {
+    const words = (l.words || []).filter(w => w.confidence >= min || /^[\d¼½¾⅓⅔⅛/().,-]+$/.test(w.text) && w.confidence >= 30);
+    return words.length && words.length >= (l.words || []).length * 0.4 ? words.map(w => w.text).join(" ") : "";
+  }).filter(Boolean).join("\n");
+}
+// photos: pendingImages entries ({blob, src?, rot?, crop?}); returns the text of all of them, in order, misreads fixed.
+async function ocrImages(photos, onProgress) {
   const T = await loadTesseract();
   let i = 0;
-  const worker = await T.createWorker("eng", 1, { logger: x => { if (x.status === "recognizing text") onProgress((i + x.progress) / blobs.length); } });
+  const worker = await T.createWorker("eng", 1, { logger: x => { if (x.status === "recognizing text") onProgress((i + x.progress) / photos.length); } });
   try {
+    await worker.setParameters({ user_defined_dpi: "300" });
     const pages = [];
-    for (; i < blobs.length; i++) pages.push((await worker.recognize(blobs[i])).data.text);
-    return pages.join("\n");
+    for (; i < photos.length; i++) pages.push(confidentText((await worker.recognize(await prepForOcr(photos[i]), {}, { blocks: true, text: true })).data, photos[i].crop ? 25 : 45));
+    return fixOcrText(pages.join("\n"));
   } finally { worker.terminate(); }
 }
 
